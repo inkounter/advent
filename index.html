@@ -1,0 +1,154 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Advent Calendar (UTC)</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 antialiased">
+  <main class="max-w-4xl mx-auto px-4 py-10">
+    <header class="flex flex-col sm:flex-row sm:items-end justify-between gap-2 mb-8">
+      <div>
+        <h1 class="text-3xl font-bold tracking-tight text-white">Advent Calendar</h1>
+        <p class="text-sm text-slate-400 mt-1">One new picture unlocks each day at 00:00 UTC.</p>
+      </div>
+      <div id="utcClock" class="text-xs font-mono text-amber-300 bg-slate-900 border border-slate-800 px-3 py-1.5 rounded-lg">
+        --:--:-- UTC
+      </div>
+    </header>
+
+    <div id="grid" class="grid grid-cols-2 sm:grid-cols-5 gap-3.5"></div>
+  </main>
+
+  <!-- Image Modal -->
+  <div id="modal" class="fixed inset-0 z-50 hidden items-center justify-center p-4 bg-black/80">
+    <div class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-2xl overflow-hidden shadow-2xl">
+      <div class="flex items-center justify-between px-4 py-3 border-b border-slate-800">
+        <span id="modalTitle" class="font-semibold text-amber-300">December 1</span>
+        <button id="closeBtn" type="button" class="text-slate-400 hover:text-white px-2 py-1 cursor-pointer">✕</button>
+      </div>
+      <div class="p-4">
+        <img id="modalImg" src="" alt="" class="w-full aspect-[4/3] object-cover rounded-xl bg-slate-950" />
+        <p id="imgFallback" class="hidden text-center text-xs text-slate-400 py-10 bg-slate-950 rounded-xl border border-slate-800">
+          Image not found at <code id="imgPath" class="text-amber-300"></code>
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <!-- Toast -->
+  <div id="toast" class="fixed bottom-5 left-1/2 -translate-x-1/2 px-4 py-2 rounded-lg bg-slate-900 border border-amber-400/40 text-amber-200 text-xs opacity-0 pointer-events-none transition-opacity"></div>
+
+  <script>
+    const IMAGES = [
+      "images/1.jpg",  "images/2.jpg",  "images/3.jpg",  "images/4.jpg",  "images/5.jpg",
+      "images/6.jpg",  "images/7.jpg",  "images/8.jpg",  "images/9.jpg",  "images/10.jpg",
+      "images/11.jpg", "images/12.jpg", "images/13.jpg", "images/14.jpg", "images/15.jpg",
+      "images/16.jpg", "images/17.jpg", "images/18.jpg", "images/19.jpg", "images/20.jpg",
+      "images/21.jpg", "images/22.jpg", "images/23.jpg", "images/24.jpg", "images/25.jpg"
+    ];
+
+    const STORAGE_KEY = "advent_opened_v1";
+    let opened = new Set();
+    try {
+      opened = new Set(JSON.parse(localStorage.getItem(STORAGE_KEY) || "[]"));
+    } catch {}
+
+    function unlockedMaxDay() {
+      const now = new Date();
+      return now.getUTCMonth() === 11 ? Math.min(now.getUTCDate(), 25) : 0;
+    }
+
+    function showToast(msg) {
+      const el = document.getElementById("toast");
+      el.textContent = msg;
+      el.classList.remove("opacity-0");
+      clearTimeout(el._t);
+      el._t = setTimeout(() => el.classList.add("opacity-0"), 2200);
+    }
+
+    function openModal(day) {
+      const url = IMAGES[day - 1];
+      const img = document.getElementById("modalImg");
+      const fallback = document.getElementById("imgFallback");
+      document.getElementById("modalTitle").textContent = `December ${day}`;
+      document.getElementById("imgPath").textContent = url;
+      img.classList.remove("hidden");
+      fallback.classList.add("hidden");
+      img.onerror = () => {
+        img.classList.add("hidden");
+        fallback.classList.remove("hidden");
+      };
+      img.src = url;
+      img.alt = `December ${day}`;
+
+      const modal = document.getElementById("modal");
+      modal.classList.remove("hidden");
+      modal.classList.add("flex");
+    }
+
+    function closeModal() {
+      const modal = document.getElementById("modal");
+      modal.classList.add("hidden");
+      modal.classList.remove("flex");
+    }
+
+    function render() {
+      const maxDay = unlockedMaxDay();
+      document.getElementById("grid").innerHTML = IMAGES.map((_, i) => {
+        const day = i + 1;
+        const isUnlocked = day <= maxDay;
+        const isOpened = isUnlocked && opened.has(day);
+        return `
+          <button
+            type="button"
+            data-day="${day}"
+            class="aspect-square rounded-xl border p-3 flex flex-col justify-between text-left transition cursor-pointer ${
+              isUnlocked
+                ? "bg-slate-800 border-amber-400/50 hover:border-amber-300"
+                : "bg-slate-900/60 border-slate-800 opacity-60"
+            }"
+          >
+            <span class="text-xs font-medium ${isUnlocked ? "text-amber-300" : "text-slate-500"}">
+              ${isOpened ? "Opened" : isUnlocked ? "Ready" : "Locked"}
+            </span>
+            <span class="text-3xl font-bold ${isUnlocked ? "text-white" : "text-slate-600"}">${day}</span>
+            <span class="text-[11px] text-slate-400">Dec ${day}</span>
+          </button>
+        `;
+      }).join("");
+    }
+
+    function updateClock() {
+      const now = new Date();
+      document.getElementById("utcClock").textContent = now.toISOString().slice(11, 19) + " UTC";
+    }
+
+    document.getElementById("grid").addEventListener("click", e => {
+      const btn = e.target.closest("[data-day]");
+      if (!btn) return;
+      const day = Number(btn.dataset.day);
+      if (day > unlockedMaxDay()) {
+        showToast(`Unlocks Dec ${day} at 00:00 UTC`);
+        return;
+      }
+      opened.add(day);
+      try { localStorage.setItem(STORAGE_KEY, JSON.stringify([...opened])); } catch {}
+      render();
+      openModal(day);
+    });
+
+    document.getElementById("closeBtn").addEventListener("click", closeModal);
+    document.getElementById("modal").addEventListener("click", e => {
+      if (e.target.id === "modal") closeModal();
+    });
+
+    window.addEventListener("load", () => {
+      updateClock();
+      render();
+      setInterval(updateClock, 1000);
+    });
+  </script>
+</body>
+</html>
